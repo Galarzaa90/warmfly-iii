@@ -1,6 +1,6 @@
-import { notFound } from "next/navigation";
-import ReportView from "../ReportView";
-import { yearEndDate, yearStartDate } from "../../lib/reports";
+import { notFound } from 'next/navigation';
+import ReportView from '../ReportView';
+import { yearEndDate, yearStartDate } from '../../lib/reports';
 
 type Params = {
   year: string;
@@ -14,10 +14,13 @@ function parseYear(value: string) {
 
 export default async function YearlyReportPage({
   params,
+  searchParams,
 }: {
   params: Params | Promise<Params>;
+  searchParams?: { refresh?: string } | Promise<{ refresh?: string }>;
 }) {
   const resolvedParams = await Promise.resolve(params);
+  const resolvedSearchParams = await Promise.resolve(searchParams);
   const year = parseYear(resolvedParams.year);
   if (!year) notFound();
 
@@ -27,11 +30,9 @@ export default async function YearlyReportPage({
       startDate={yearStartDate(year)}
       endDate={yearEndDate(year)}
       cacheSeconds={30 * 60}
+      forceRefresh={Boolean(resolvedSearchParams?.refresh)}
       timelineGranularity="month"
-      breadcrumbs={[
-        { label: "Reports", href: "/reports" },
-        { label: String(year) },
-      ]}
+      breadcrumbs={[{ label: 'Reports', href: '/reports' }, { label: String(year) }]}
     />
   );
 }

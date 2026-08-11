@@ -1,6 +1,6 @@
-import { notFound } from "next/navigation";
-import ReportView from "../../ReportView";
-import { monthEndDate, monthStartDate } from "../../../lib/reports";
+import { notFound } from 'next/navigation';
+import ReportView from '../../ReportView';
+import { monthEndDate, monthStartDate } from '../../../lib/reports';
 
 type Params = {
   year: string;
@@ -27,19 +27,20 @@ function parseYearAndMonth(params: Params) {
 
 export default async function MonthlyReportPage({
   params,
+  searchParams,
 }: {
   params: Params | Promise<Params>;
+  searchParams?: { refresh?: string } | Promise<{ refresh?: string }>;
 }) {
   const resolvedParams = await Promise.resolve(params);
+  const resolvedSearchParams = await Promise.resolve(searchParams);
   const parsed = parseYearAndMonth(resolvedParams);
   if (!parsed) notFound();
 
   const { year, month } = parsed;
   const startDate = monthStartDate(year, month);
   const endDate = monthEndDate(year, month);
-  const monthLabel = new Intl.DateTimeFormat("en-US", { month: "long" }).format(
-    startDate,
-  );
+  const monthLabel = new Intl.DateTimeFormat('en-US', { month: 'long' }).format(startDate);
 
   return (
     <ReportView
@@ -47,9 +48,10 @@ export default async function MonthlyReportPage({
       startDate={startDate}
       endDate={endDate}
       cacheSeconds={60}
+      forceRefresh={Boolean(resolvedSearchParams?.refresh)}
       timelineGranularity="day"
       breadcrumbs={[
-        { label: "Reports", href: "/reports" },
+        { label: 'Reports', href: '/reports' },
         { label: String(year), href: `/reports/${year}` },
         { label: monthLabel },
       ]}

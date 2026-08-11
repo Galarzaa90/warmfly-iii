@@ -1,26 +1,18 @@
-import Link from "next/link";
-import { connection } from "next/server";
-import {
-  Badge,
-  Card,
-  Container,
-  Group,
-  SimpleGrid,
-  Stack,
-  Text,
-  Title,
-} from "@mantine/core";
-import TransactionsTable from "../components/TransactionsTable";
-import ReportPieCard from "../components/ReportPieCard";
-import ReportBalanceTimelineCard from "../components/ReportBalanceTimelineCard";
+import Link from 'next/link';
+import { connection } from 'next/server';
+import { Badge, Card, Container, Group, SimpleGrid, Stack, Text, Title } from '@mantine/core';
+import TransactionsTable from '../components/TransactionsTable';
+import ReportPieCard from '../components/ReportPieCard';
+import ReportBalanceTimelineCard from '../components/ReportBalanceTimelineCard';
+import ReportRefreshButton from '../components/ReportRefreshButton';
 import {
   fetchAccounts,
   fetchTransactions,
   type AccountRead,
   type TransactionSplit,
   type TransactionTypeFilter,
-} from "../lib/firefly";
-import { formatDateOnly, groupTotalsByCurrency, isCreditAccount } from "../lib/reports";
+} from '../lib/firefly';
+import { formatDateOnly, groupTotalsByCurrency, isCreditAccount } from '../lib/reports';
 
 const PAGE_SIZE = 100;
 
@@ -35,7 +27,8 @@ type Props = {
   endDate: Date;
   breadcrumbs: BreadcrumbItem[];
   cacheSeconds: number;
-  timelineGranularity: "day" | "month";
+  forceRefresh?: boolean;
+  timelineGranularity: 'day' | 'month';
 };
 
 type TimelinePoint = {
@@ -48,9 +41,9 @@ type TimelinePoint = {
 };
 
 function formatMoney(amount: number, currencyCode: string) {
-  if (currencyCode !== "Unknown") {
-    return new Intl.NumberFormat("en-US", {
-      style: "currency",
+  if (currencyCode !== 'Unknown') {
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency',
       currency: currencyCode,
       maximumFractionDigits: 2,
     }).format(amount);
@@ -59,7 +52,7 @@ function formatMoney(amount: number, currencyCode: string) {
 }
 
 async function fetchAllSplitsByType(
-  type: Extract<TransactionTypeFilter, "income" | "expense" | "transfer">,
+  type: Extract<TransactionTypeFilter, 'income' | 'expense' | 'transfer'>,
   start: string,
   end: string,
   cacheSeconds: number,
@@ -69,13 +62,16 @@ async function fetchAllSplitsByType(
   let totalPages = 1;
 
   while (page <= totalPages) {
-    const response = await fetchTransactions({
-      type,
-      start,
-      end,
-      page,
-      limit: PAGE_SIZE,
-    }, { cacheSeconds });
+    const response = await fetchTransactions(
+      {
+        type,
+        start,
+        end,
+        page,
+        limit: PAGE_SIZE,
+      },
+      { cacheSeconds },
+    );
     response.data?.forEach((item) => {
       entries.push(...(item.attributes.transactions ?? []));
     });
@@ -118,32 +114,32 @@ function buildBalanceByCurrency({
     .sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount));
 }
 
-function balanceColor(amount: number): "green" | "red" | undefined {
-  if (amount > 0) return "green";
-  if (amount < 0) return "red";
+function balanceColor(amount: number): 'green' | 'red' | undefined {
+  if (amount > 0) return 'green';
+  if (amount < 0) return 'red';
   return undefined;
 }
 
 function formatDateKey(date: Date) {
   const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
 }
 
 function formatMonthKey(date: Date) {
   const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const month = String(date.getMonth() + 1).padStart(2, '0');
   return `${year}-${month}`;
 }
 
 function pickTimelineCurrency(entries: TransactionSplit[]) {
   const byCurrency = new Map<string, number>();
   entries.forEach((entry) => {
-    if (entry.type !== "deposit" && entry.type !== "withdrawal") return;
+    if (entry.type !== 'deposit' && entry.type !== 'withdrawal') return;
     const currency = entry.currency_code;
     if (!currency) return;
-    const amount = Math.abs(Number.parseFloat(entry.amount ?? "0"));
+    const amount = Math.abs(Number.parseFloat(entry.amount ?? '0'));
     if (Number.isNaN(amount) || amount <= 0) return;
     byCurrency.set(currency, (byCurrency.get(currency) ?? 0) + amount);
   });
@@ -170,26 +166,26 @@ function buildTimelineData({
   entries: TransactionSplit[];
   startDate: Date;
   endDate: Date;
-  granularity: "day" | "month";
+  granularity: 'day' | 'month';
   currencyCode?: string | null;
 }) {
   const periods = new Map<string, TimelinePoint>();
   const pointer = new Date(startDate);
 
-  if (granularity === "day") {
+  if (granularity === 'day') {
     while (pointer <= endDate) {
       const key = formatDateKey(pointer);
       periods.set(key, {
         key,
         label: String(pointer.getDate()),
-        periodLabel: new Intl.DateTimeFormat("en-US", {
-          month: "short",
-          day: "numeric",
-          year: "numeric",
+        periodLabel: new Intl.DateTimeFormat('en-US', {
+          month: 'short',
+          day: 'numeric',
+          year: 'numeric',
         }).format(pointer),
         net: 0,
         value: 0,
-        color: "#22c55e",
+        color: '#22c55e',
       });
       pointer.setDate(pointer.getDate() + 1);
     }
@@ -198,32 +194,31 @@ function buildTimelineData({
       const key = formatMonthKey(pointer);
       periods.set(key, {
         key,
-        label: new Intl.DateTimeFormat("en-US", { month: "short" }).format(pointer),
-        periodLabel: new Intl.DateTimeFormat("en-US", {
-          month: "long",
-          year: "numeric",
+        label: new Intl.DateTimeFormat('en-US', { month: 'short' }).format(pointer),
+        periodLabel: new Intl.DateTimeFormat('en-US', {
+          month: 'long',
+          year: 'numeric',
         }).format(pointer),
         net: 0,
         value: 0,
-        color: "#22c55e",
+        color: '#22c55e',
       });
       pointer.setMonth(pointer.getMonth() + 1);
     }
   }
 
   entries.forEach((entry) => {
-    if (entry.type !== "deposit" && entry.type !== "withdrawal") return;
+    if (entry.type !== 'deposit' && entry.type !== 'withdrawal') return;
     if (currencyCode && entry.currency_code !== currencyCode) return;
 
-    const amount = Math.abs(Number.parseFloat(entry.amount ?? "0"));
+    const amount = Math.abs(Number.parseFloat(entry.amount ?? '0'));
     if (Number.isNaN(amount) || amount <= 0) return;
 
-    const key =
-      granularity === "day" ? formatDateKey(entry.date) : formatMonthKey(entry.date);
+    const key = granularity === 'day' ? formatDateKey(entry.date) : formatMonthKey(entry.date);
     const current = periods.get(key);
     if (!current) return;
 
-    current.net += entry.type === "deposit" ? amount : -amount;
+    current.net += entry.type === 'deposit' ? amount : -amount;
   });
 
   return Array.from(periods.values()).map((item) => {
@@ -231,7 +226,7 @@ function buildTimelineData({
     return {
       ...item,
       value: Math.abs(item.net),
-      color: isPositive ? "#22c55e" : "#ef4444",
+      color: isPositive ? '#22c55e' : '#ef4444',
     };
   });
 }
@@ -242,10 +237,10 @@ function buildTopExpenseCategories(entries: TransactionSplit[]) {
   const currencyCodes = new Set<string>();
 
   entries.forEach((entry) => {
-    if (entry.type !== "withdrawal") return;
+    if (entry.type !== 'withdrawal') return;
 
-    const category = entry.category_name?.trim() || "Uncategorized";
-    const amount = Math.abs(Number.parseFloat(entry.amount ?? "0"));
+    const category = entry.category_name?.trim() || 'Uncategorized';
+    const amount = Math.abs(Number.parseFloat(entry.amount ?? '0'));
     if (Number.isNaN(amount) || amount <= 0) return;
 
     totalsByCategory.set(category, (totalsByCategory.get(category) ?? 0) + amount);
@@ -260,7 +255,7 @@ function buildTopExpenseCategories(entries: TransactionSplit[]) {
     .slice(maxVisibleCategories)
     .reduce((sum, entry) => sum + entry.value, 0);
   const data = otherTotal
-    ? [...topCategories, { name: "Other", value: otherTotal }]
+    ? [...topCategories, { name: 'Other', value: otherTotal }]
     : topCategories;
 
   const currencyCode = currencyCodes.size === 1 ? Array.from(currencyCodes)[0] : null;
@@ -274,19 +269,19 @@ function buildCreditCardPieData({
 }: {
   entries: TransactionSplit[];
   creditAccountsById: Map<string, AccountRead>;
-  mode: "spent" | "paid";
+  mode: 'spent' | 'paid';
 }) {
   const totalsByCard = new Map<string, number>();
   const currencyCodes = new Set<string>();
 
   entries.forEach((entry) => {
-    if (mode === "spent") {
-      if (entry.type !== "withdrawal") return;
-      const sourceId = entry.source_id ?? "";
+    if (mode === 'spent') {
+      if (entry.type !== 'withdrawal') return;
+      const sourceId = entry.source_id ?? '';
       const account = creditAccountsById.get(sourceId);
       if (!account) return;
       const name = entry.source_name ?? account.attributes.name;
-      const amount = Math.abs(Number.parseFloat(entry.amount ?? "0"));
+      const amount = Math.abs(Number.parseFloat(entry.amount ?? '0'));
       if (Number.isNaN(amount) || amount <= 0) return;
 
       totalsByCard.set(name, (totalsByCard.get(name) ?? 0) + amount);
@@ -294,12 +289,12 @@ function buildCreditCardPieData({
       return;
     }
 
-    if (entry.type !== "transfer" && entry.type !== "deposit") return;
-    const destinationId = entry.destination_id ?? "";
+    if (entry.type !== 'transfer' && entry.type !== 'deposit') return;
+    const destinationId = entry.destination_id ?? '';
     const account = creditAccountsById.get(destinationId);
     if (!account) return;
     const name = entry.destination_name ?? account.attributes.name;
-    const amount = Math.abs(Number.parseFloat(entry.amount ?? "0"));
+    const amount = Math.abs(Number.parseFloat(entry.amount ?? '0'));
     if (Number.isNaN(amount) || amount <= 0) return;
 
     totalsByCard.set(name, (totalsByCard.get(name) ?? 0) + amount);
@@ -321,6 +316,7 @@ export default async function ReportView({
   endDate,
   breadcrumbs,
   cacheSeconds,
+  forceRefresh = false,
   timelineGranularity,
 }: Props) {
   await connection();
@@ -328,13 +324,13 @@ export default async function ReportView({
   const start = formatDateOnly(startDate);
   const end = formatDateOnly(endDate);
 
-  const [accountsResponse, incomeEntries, expenseEntries, transferEntries] =
-    await Promise.all([
-      fetchAccounts({ cacheSeconds }),
-      fetchAllSplitsByType("income", start, end, cacheSeconds),
-      fetchAllSplitsByType("expense", start, end, cacheSeconds),
-      fetchAllSplitsByType("transfer", start, end, cacheSeconds),
-    ]);
+  const effectiveCacheSeconds = forceRefresh ? 0 : cacheSeconds;
+  const [accountsResponse, incomeEntries, expenseEntries, transferEntries] = await Promise.all([
+    fetchAccounts({ cacheSeconds: effectiveCacheSeconds }),
+    fetchAllSplitsByType('income', start, end, effectiveCacheSeconds),
+    fetchAllSplitsByType('expense', start, end, effectiveCacheSeconds),
+    fetchAllSplitsByType('transfer', start, end, effectiveCacheSeconds),
+  ]);
 
   const creditAccounts = (accountsResponse.data ?? []).filter((account) =>
     isCreditAccount(account),
@@ -351,10 +347,10 @@ export default async function ReportView({
     entry.source_id ? !creditAccountsById.has(entry.source_id) : true,
   );
 
-  const incomeTotals = groupTotalsByCurrency(reportEntries, "income");
-  const cashExpenseTotals = groupTotalsByCurrency(cashExpenseEntries, "expense");
-  const creditExpenseTotals = groupTotalsByCurrency(creditExpenseEntries, "expense");
-  const transferTotals = groupTotalsByCurrency(reportEntries, "transfer");
+  const incomeTotals = groupTotalsByCurrency(reportEntries, 'income');
+  const cashExpenseTotals = groupTotalsByCurrency(cashExpenseEntries, 'expense');
+  const creditExpenseTotals = groupTotalsByCurrency(creditExpenseEntries, 'expense');
+  const transferTotals = groupTotalsByCurrency(reportEntries, 'transfer');
 
   const incomeSummary = summarizeCardData(incomeTotals);
   const cashExpenseSummary = summarizeCardData(cashExpenseTotals);
@@ -370,12 +366,12 @@ export default async function ReportView({
   const spentOnCards = buildCreditCardPieData({
     entries: reportEntries,
     creditAccountsById,
-    mode: "spent",
+    mode: 'spent',
   });
   const paidOnCards = buildCreditCardPieData({
     entries: reportEntries,
     creditAccountsById,
-    mode: "paid",
+    mode: 'paid',
   });
   const topCashCategories = buildTopExpenseCategories(cashExpenseEntries);
   const topCreditCategories = buildTopExpenseCategories(creditExpenseEntries);
@@ -398,7 +394,7 @@ export default async function ReportView({
                 {item.href ? (
                   <Link
                     href={item.href}
-                    style={{ color: "var(--mantine-color-dimmed)", textDecoration: "none" }}
+                    style={{ color: 'var(--mantine-color-dimmed)', textDecoration: 'none' }}
                   >
                     <Text c="dimmed" size="sm">
                       {item.label}
@@ -422,9 +418,7 @@ export default async function ReportView({
                 Range: {start} to {end}
               </Text>
             </div>
-            <Badge variant="light" color="gray">
-              {reportEntries.length} included transactions
-            </Badge>
+            <ReportRefreshButton fetchedAt={new Date().toISOString()} />
           </Group>
         </div>
 
@@ -433,8 +427,8 @@ export default async function ReportView({
             padding="lg"
             radius="md"
             style={{
-              backgroundColor: "var(--app-panel)",
-              border: "1px solid var(--app-border)",
+              backgroundColor: 'var(--app-panel)',
+              border: '1px solid var(--app-border)',
             }}
           >
             <Text size="sm" c="dimmed">
@@ -442,10 +436,7 @@ export default async function ReportView({
             </Text>
             {incomeSummary.entries.length <= 1 ? (
               <Text fw={600} size="xl">
-                {formatMoney(
-                  incomeSummary.total,
-                  incomeSummary.entries[0]?.currency ?? "Unknown",
-                )}
+                {formatMoney(incomeSummary.total, incomeSummary.entries[0]?.currency ?? 'Unknown')}
               </Text>
             ) : (
               <Stack gap={4} mt="xs">
@@ -467,8 +458,8 @@ export default async function ReportView({
             padding="lg"
             radius="md"
             style={{
-              backgroundColor: "var(--app-panel)",
-              border: "1px solid var(--app-border)",
+              backgroundColor: 'var(--app-panel)',
+              border: '1px solid var(--app-border)',
             }}
           >
             <Text size="sm" c="dimmed">
@@ -478,7 +469,7 @@ export default async function ReportView({
               <Text fw={600} size="xl">
                 {formatMoney(
                   cashExpenseSummary.total,
-                  cashExpenseSummary.entries[0]?.currency ?? "Unknown",
+                  cashExpenseSummary.entries[0]?.currency ?? 'Unknown',
                 )}
               </Text>
             ) : (
@@ -501,8 +492,8 @@ export default async function ReportView({
             padding="lg"
             radius="md"
             style={{
-              backgroundColor: "var(--app-panel)",
-              border: "1px solid var(--app-border)",
+              backgroundColor: 'var(--app-panel)',
+              border: '1px solid var(--app-border)',
             }}
           >
             <Text size="sm" c="dimmed">
@@ -512,7 +503,7 @@ export default async function ReportView({
               <Text fw={600} size="xl">
                 {formatMoney(
                   creditExpenseSummary.total,
-                  creditExpenseSummary.entries[0]?.currency ?? "Unknown",
+                  creditExpenseSummary.entries[0]?.currency ?? 'Unknown',
                 )}
               </Text>
             ) : (
@@ -535,8 +526,8 @@ export default async function ReportView({
             padding="lg"
             radius="md"
             style={{
-              backgroundColor: "var(--app-panel)",
-              border: "1px solid var(--app-border)",
+              backgroundColor: 'var(--app-panel)',
+              border: '1px solid var(--app-border)',
             }}
           >
             <Text size="sm" c="dimmed">
@@ -546,7 +537,7 @@ export default async function ReportView({
               <Text fw={600} size="xl">
                 {formatMoney(
                   transferSummary.total,
-                  transferSummary.entries[0]?.currency ?? "Unknown",
+                  transferSummary.entries[0]?.currency ?? 'Unknown',
                 )}
               </Text>
             ) : (
@@ -569,8 +560,8 @@ export default async function ReportView({
             padding="lg"
             radius="md"
             style={{
-              backgroundColor: "var(--app-panel)",
-              border: "1px solid var(--app-border)",
+              backgroundColor: 'var(--app-panel)',
+              border: '1px solid var(--app-border)',
             }}
           >
             <Text size="sm" c="dimmed">
@@ -580,7 +571,7 @@ export default async function ReportView({
               <Text fw={600} size="xl" c={balanceColor(balanceSummary.total)}>
                 {formatMoney(
                   balanceSummary.total,
-                  balanceSummary.entries[0]?.currency ?? "Unknown",
+                  balanceSummary.entries[0]?.currency ?? 'Unknown',
                 )}
               </Text>
             ) : (
@@ -643,8 +634,8 @@ export default async function ReportView({
           padding="lg"
           radius="md"
           style={{
-            backgroundColor: "var(--app-panel-strong)",
-            border: "1px solid var(--app-border)",
+            backgroundColor: 'var(--app-panel-strong)',
+            border: '1px solid var(--app-border)',
           }}
         >
           <Group justify="space-between" mb="md">
