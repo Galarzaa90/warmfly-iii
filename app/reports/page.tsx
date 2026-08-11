@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { Card, Container, Group, Stack, Text, Title } from "@mantine/core";
 
+export const dynamic = "force-dynamic";
+
 const MONTHS_TO_SHOW = 24;
 const YEARS_TO_SHOW = 8;
 
