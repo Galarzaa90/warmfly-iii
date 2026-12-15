@@ -4,7 +4,7 @@ import CategorySpendTimelineCard, {
 } from "./CategorySpendTimelineCard";
 import ScopedTransactionsPanel from "./ScopedTransactionsPanel";
 import { searchTransactions, type TransactionSplit } from "../lib/firefly";
-import { groupTotalsByCurrency } from "../lib/reports";
+import { groupTotalsByCurrency, yearEndDate, yearStartDate } from "../lib/reports";
 
 const DAYS_30 = 30;
 const DAYS_90 = 90;
@@ -13,8 +13,9 @@ const PAGE_SIZE_OPTIONS = new Set([25, 50, 100]);
 const SUMMARY_PAGE_SIZE = 100;
 
 export type ScopedReportSearchParams = {
-  preset?: "last-30-days" | "last-90-days" | "all-data" | "month";
+  preset?: "last-30-days" | "last-90-days" | "all-data" | "month" | "year";
   month?: string;
+  year?: string;
   page?: string;
   limit?: string;
 };
@@ -28,7 +29,9 @@ type Props = {
 };
 
 function formatDateOnly(date: Date) {
-  return date.toISOString().slice(0, 10);
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
 }
 
 function parseMonth(value: string) {
@@ -71,7 +74,7 @@ function buildSpendTimeline(entries: TransactionSplit[], endDate: Date) {
     if (Number.isNaN(amount) || amount <= 0) return;
     const currency = entry.currency_code ?? "Unknown";
     const byMonth = amounts.get(currency) ?? new Map<string, number>();
-    const key = monthKey(entry.date);
+    const key = entry.date.toISOString().slice(0, 7);
     byMonth.set(key, (byMonth.get(key) ?? 0) + amount);
     amounts.set(currency, byMonth);
     totalsByCurrency.set(currency, (totalsByCurrency.get(currency) ?? 0) + amount);
@@ -115,20 +118,28 @@ export default async function ScopedDetailsReport({
   searchParams,
 }: Props) {
   const now = new Date();
-  const preset = ["last-30-days", "last-90-days", "all-data", "month"].includes(
+  const currentYear = now.getFullYear();
+  const requestedYear = searchParams?.year ?? "";
+  const yearNumber = /^\d{4}$/.test(requestedYear) ? Number(requestedYear) : currentYear;
+  const year = yearNumber >= 1970 && yearNumber <= currentYear ? yearNumber : currentYear;
+  const preset = ["last-30-days", "last-90-days", "all-data", "month", "year"].includes(
     searchParams?.preset ?? "",
   )
     ? searchParams!.preset!
     : "month";
   let startDate: Date;
   let rangeEndDate: Date;
-  let presetMonth = searchParams?.month ?? "";
+  let dateRangeValue: string = preset;
   const parsedPage = Number.parseInt(searchParams?.page ?? "", 10);
   const parsedLimit = Number.parseInt(searchParams?.limit ?? "", 10);
   const page = Number.isNaN(parsedPage) || parsedPage < 1 ? 1 : parsedPage;
   const limit = Number.isNaN(parsedLimit) || !PAGE_SIZE_OPTIONS.has(parsedLimit) ? 50 : parsedLimit;
 
-  if (preset === "last-30-days") {
+  if (preset === "year") {
+    startDate = yearStartDate(year);
+    rangeEndDate = yearEndDate(year);
+    dateRangeValue = `year:${year}`;
+  } else if (preset === "last-30-days") {
     startDate = new Date(now);
     startDate.setDate(now.getDate() - DAYS_30);
     rangeEndDate = now;
@@ -140,10 +151,10 @@ export default async function ScopedDetailsReport({
     startDate = new Date(ALL_DATA_START);
     rangeEndDate = now;
   } else {
-    const selectedMonth = parseMonth(presetMonth) ?? startOfMonth(now);
+    const selectedMonth = parseMonth(searchParams?.month ?? "") ?? startOfMonth(now);
     startDate = startOfMonth(selectedMonth);
     rangeEndDate = endOfMonth(selectedMonth);
-    presetMonth = monthKey(startDate);
+    dateRangeValue = `month:${monthKey(startDate)}`;
   }
 
   let entries: TransactionSplit[] = [];
@@ -165,10 +176,11 @@ export default async function ScopedDetailsReport({
       `date_before:${formatDateOnly(endOfMonth(rangeEndDate))}`,
       buildToken(searchToken, name),
     ].join(" ");
+    const fullEntriesRequest = fetchAllMatchingSplits(query);
     const [pageResponse, fullEntries, historicalEntries] = await Promise.all([
       searchTransactions({ query, limit, page }),
-      fetchAllMatchingSplits(query),
-      fetchAllMatchingSplits(trendQuery),
+      fullEntriesRequest,
+      preset === "year" ? fullEntriesRequest : fetchAllMatchingSplits(trendQuery),
     ]);
     entries = toSplits(pageResponse).sort((a, b) => b.date.getTime() - a.date.getTime());
     summaryEntries = fullEntries;
@@ -179,8 +191,7 @@ export default async function ScopedDetailsReport({
     errorMessage = error instanceof Error ? error.message : "Unable to load transactions.";
   }
 
-  const dateRangeValue = preset === "month" ? `month:${presetMonth}` : preset;
-  const timelineEndDate = preset === "month" ? rangeEndDate : now;
+  const timelineEndDate = preset === "year" || preset === "month" ? rangeEndDate : now;
   const spendTimeline = buildSpendTimeline(trendEntries, timelineEndDate);
 
   return (
@@ -192,10 +203,11 @@ export default async function ScopedDetailsReport({
             {scopeLabel} spending and matching transactions.
           </Text>
         </div>
-        <CategorySpendTimelineCard data={spendTimeline.data} currencyCode={spendTimeline.currencyCode} />
         <ScopedTransactionsPanel
           title="Transactions"
           dateRangeValue={dateRangeValue}
+          latestYear={currentYear}
+          year={preset === "year" ? year : undefined}
           entries={entries}
           incomeTotals={groupTotalsByCurrency(summaryEntries, "income")}
           expenseTotals={groupTotalsByCurrency(summaryEntries, "expense")}
@@ -205,7 +217,13 @@ export default async function ScopedDetailsReport({
           limit={limit}
           basePath={basePath}
           errorMessage={errorMessage}
-        />
+        >
+          <CategorySpendTimelineCard
+            data={spendTimeline.data}
+            currencyCode={spendTimeline.currencyCode}
+            year={preset === "year" ? year : undefined}
+          />
+        </ScopedTransactionsPanel>
       </Stack>
     </Container>
   );

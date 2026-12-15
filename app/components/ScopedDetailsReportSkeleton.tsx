@@ -9,19 +9,6 @@ export default function ScopedDetailsReportSkeleton() {
           <Skeleton height={14} width={280} />
         </Stack>
 
-        <Card
-          padding="lg"
-          radius="md"
-          style={{
-            backgroundColor: "var(--app-panel-strong)",
-            border: "1px solid var(--app-border)",
-          }}
-        >
-          <Skeleton height={16} width={150} />
-          <Skeleton height={13} width={220} mt={8} />
-          <Skeleton height={250} radius="md" mt="md" />
-        </Card>
-
         <Group align="end" gap="md">
           <Stack gap={6}>
             <Skeleton height={13} width={42} />
@@ -45,6 +32,19 @@ export default function ScopedDetailsReportSkeleton() {
             </Card>
           ))}
         </Group>
+
+        <Card
+          padding="lg"
+          radius="md"
+          style={{
+            backgroundColor: "var(--app-panel-strong)",
+            border: "1px solid var(--app-border)",
+          }}
+        >
+          <Skeleton height={16} width={150} />
+          <Skeleton height={13} width={220} mt={8} />
+          <Skeleton height={250} radius="md" mt="md" />
+        </Card>
 
         <Card
           padding="lg"

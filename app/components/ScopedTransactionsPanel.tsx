@@ -1,9 +1,9 @@
 "use client";
 
-import { Badge, Card, Group, Paper, Select, Stack, Text } from "@mantine/core";
-import { useCallback, useMemo, useTransition } from "react";
+import { Badge, Button, Card, Group, Paper, Select, Stack, Text } from "@mantine/core";
+import { useCallback, useMemo, useTransition, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import DateRangeFilter from "./DateRangeFilter";
+import DateRangeFilter, { dateRangeUrl } from "./DateRangeFilter";
 import TransactionsPagination from "./TransactionsPagination";
 import TransactionsTable from "./TransactionsTable";
 import type { TransactionSplit } from "../lib/firefly";
@@ -18,6 +18,9 @@ type Props = {
   scopeOptions?: Option[];
   scopeValue?: string | null;
   dateRangeValue: string;
+  latestYear: number;
+  year?: number;
+  children: ReactNode;
   entries: TransactionSplit[];
   incomeTotals: CurrencyTotal[];
   expenseTotals: CurrencyTotal[];
@@ -51,6 +54,9 @@ export default function ScopedTransactionsPanel({
   scopeOptions = [],
   scopeValue = null,
   dateRangeValue,
+  latestYear,
+  year,
+  children,
   entries,
   incomeTotals,
   expenseTotals,
@@ -82,16 +88,41 @@ export default function ScopedTransactionsPanel({
 
   const incomeOverall = summaryTotal(incomeTotals);
   const expenseOverall = summaryTotal(expenseTotals);
+  const dateFilter = (
+    <DateRangeFilter
+      value={dateRangeValue}
+      latestYear={latestYear}
+      basePath={basePath}
+      isLoading={isLoading}
+      onNavigate={handleNavigate}
+    />
+  );
+
+  if (year !== undefined && totalMatches === 0 && !errorMessage) {
+    return (
+      <Stack gap="xl">
+        {dateFilter}
+        <Paper p="lg" radius="md" withBorder bg="var(--app-panel-strong)">
+          <Group justify="space-between">
+            <Text fw={600}>No matching transactions in {year}</Text>
+            <Button
+              variant="light"
+              size="sm"
+              disabled={isLoading}
+              onClick={() => handleNavigate(dateRangeUrl(basePath, params, "all-data"))}
+            >
+              View all dates
+            </Button>
+          </Group>
+        </Paper>
+      </Stack>
+    );
+  }
 
   return (
     <Stack gap="xl">
       <Group gap="md" align="center" wrap="wrap">
-        <DateRangeFilter
-          value={dateRangeValue}
-          basePath={basePath}
-          isLoading={isLoading}
-          onNavigate={handleNavigate}
-        />
+        {dateFilter}
         {showScopeSelect ? (
           <Select
             label={scopeLabel}
@@ -133,7 +164,7 @@ export default function ScopedTransactionsPanel({
         </Paper>
       ) : null}
 
-      <Group grow>
+      <Group grow align="stretch">
         <Card
           padding="lg"
           radius="md"
@@ -196,6 +227,8 @@ export default function ScopedTransactionsPanel({
           )}
         </Card>
       </Group>
+
+      {children}
 
       <Card
         padding="lg"

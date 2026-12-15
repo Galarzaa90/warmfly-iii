@@ -21,6 +21,7 @@ export type CategorySpendMonth = {
 type Props = {
   data: CategorySpendMonth[];
   currencyCode?: string | null;
+  year?: number;
 };
 
 function formatMoney(amount: number, currencyCode?: string | null) {
@@ -42,6 +43,7 @@ function formatBarLabel(amount: number) {
 export default function CategorySpendTimelineCard({
   data,
   currencyCode,
+  year,
 }: Props) {
   const highest = Math.max(...data.map((item) => item.amount), 0);
 
@@ -56,7 +58,8 @@ export default function CategorySpendTimelineCard({
     >
       <Text fw={600}>Monthly spending</Text>
       <Text size="sm" c="dimmed" mt={2}>
-        Last 12 months · expenses only
+        {year ?? "Last 12 months"} · expenses only
+        {currencyCode && currencyCode !== "Unknown" ? ` · ${currencyCode}` : null}
       </Text>
 
       <div style={{ width: "100%", height: 250, marginTop: 12 }}>

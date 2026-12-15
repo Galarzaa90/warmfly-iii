@@ -6,29 +6,30 @@ import { useMemo } from "react";
 
 type Props = {
   value: string;
+  latestYear?: number;
   basePath?: string;
   isLoading?: boolean;
   onNavigate?: (url: string) => void;
 };
 
-function updateParams(
-  params: URLSearchParams,
-  next: Partial<{
-    preset: "last-30-days" | "last-90-days" | "all-data" | "month";
-    month: string;
-  }>,
-) {
+export function dateRangeUrl(basePath: string, params: URLSearchParams, value: string) {
   const updated = new URLSearchParams(params);
-  if (next.preset) updated.set("preset", next.preset);
-  if (typeof next.month !== "undefined")
-    next.month ? updated.set("month", next.month) : updated.delete("month");
+  const [preset, period] = value.split(":");
+  updated.set("preset", preset);
+  updated.delete("month");
+  updated.delete("year");
+  if (period && (preset === "month" || preset === "year")) {
+    updated.set(preset, period);
+  }
+  updated.delete("page");
   updated.delete("start");
   updated.delete("end");
-  return updated;
+  return `${basePath}?${updated.toString()}`;
 }
 
 export default function DateRangeFilter({
   value,
+  latestYear,
   basePath = "/",
   isLoading = false,
   onNavigate,
@@ -47,13 +48,21 @@ export default function DateRangeFilter({
 
     for (let i = 0; i < 12; i += 1) {
       const date = new Date(now.getFullYear(), now.getMonth() - i, 1);
-      const month = date.toISOString().slice(0, 7);
+      const month = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
       const label = new Intl.DateTimeFormat("en-US", {
         month: "long",
         year: "numeric",
       }).format(date);
       monthItems.push({ value: `month:${month}`, label });
     }
+
+    const yearItems =
+      latestYear === undefined
+        ? []
+        : Array.from({ length: latestYear - 1970 + 1 }, (_, index) => {
+            const year = latestYear - index;
+            return { value: `year:${year}`, label: String(year) };
+          });
 
     return [
       {
@@ -64,12 +73,14 @@ export default function DateRangeFilter({
           { value: "all-data", label: "All data" },
         ],
       },
+      ...(yearItems.length ? [{ group: "Years", items: yearItems.slice(0, 3) }] : []),
       {
         group: "Months",
         items: monthItems,
       },
+      ...(yearItems.length > 3 ? [{ group: "Earlier years", items: yearItems.slice(3) }] : []),
     ];
-  }, []);
+  }, [latestYear]);
 
   const navigate = (url: string) => {
     if (onNavigate) {
@@ -85,39 +96,13 @@ export default function DateRangeFilter({
         label="Range"
         value={value}
         data={options}
+        searchable={latestYear !== undefined}
         disabled={isLoading}
         rightSection={isLoading ? <Loader size="xs" /> : null}
         rightSectionPointerEvents="none"
         onChange={(nextValue) => {
-          if (!nextValue) return;
-          if (nextValue === "last-30-days") {
-            const next = updateParams(params, {
-              preset: "last-30-days",
-              month: "",
-            });
-            navigate(`${basePath}?${next.toString()}`);
-            return;
-          }
-          if (nextValue === "last-90-days") {
-            const next = updateParams(params, {
-              preset: "last-90-days",
-              month: "",
-            });
-            navigate(`${basePath}?${next.toString()}`);
-            return;
-          }
-          if (nextValue === "all-data") {
-            const next = updateParams(params, {
-              preset: "all-data",
-              month: "",
-            });
-            navigate(`${basePath}?${next.toString()}`);
-            return;
-          }
-          if (nextValue.startsWith("month:")) {
-            const month = nextValue.replace("month:", "");
-            const next = updateParams(params, { preset: "month", month });
-            navigate(`${basePath}?${next.toString()}`);
+          if (nextValue && nextValue !== value) {
+            navigate(dateRangeUrl(basePath, params, nextValue));
           }
         }}
         maxDropdownHeight={320}
